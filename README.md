@@ -6,31 +6,38 @@ English | [中文](README.zh.md)
 
 You start a long-running goal in [DSH](https://github.com/deepseek-ai) (or any AI coding agent), then walk away. When the agent finishes, gets blocked, or needs your decision, it sends an email to your phone mailbox — you see it and come back. One-way ping, no remote control.
 
+## Design: teach, don't build the wheel
+
+This is a **pure instructions skill — it ships no implementation code.** No scripts, no OS-specific commands, no assumed runtime. The `SKILL.md` tells the agent:
+
+- **when** to notify (goal done / blocked / before asking you a decision / long-task milestone),
+- **what** to write (specific, in your language, short),
+- the **config contract** (`config.json`: sender, SMTP authorization code, recipient; auto-inferred hosts for QQ/163 mail),
+- how to **guide the user** through getting an SMTP authorization code when the config is missing,
+- failure handling and security rules.
+
+The agent then **implements the sender itself** with whatever its environment provides — Python `smtplib`, curl, Node, `mail`, … A minimal SMTP send is ~15 lines. This keeps the skill cross-platform (Windows/Linux/macOS) and future-proof: the model adapts, the skill never mandates a wheel.
+
 ## How it works
 
-The skill's instructions (`SKILL.md`) tell the agent to fire `notify.ps1` at key moments:
-
-| Moment | Level |
+| Moment | Suggested marker |
 |---|---|
 | Goal completed | `done` |
 | Goal blocked / stuck | `block` |
 | About to ask the user a decision | `question` |
 | Long task milestone | `info` |
 
-`notify.ps1` forwards to `notify.py` (Python `smtplib`, `SMTP_SSL` on port 465), which sends the email. Sends are logged to `notify.log`.
-
-> Why Python, not PowerShell's .NET `SmtpClient`? `.NET SmtpClient` has a known timeout issue on implicit-TLS port 465 (connection succeeds, TLS handshake hangs). Python `smtplib.SMTP_SSL` handles it correctly.
+> Knowledge note (Windows): .NET `SmtpClient` has a known hang on implicit-TLS port 465 — prefer Python `smtplib.SMTP_SSL` or curl.
 
 ## Install (DSH)
 
 DSH discovers skills from `<dshHome>/skills/<name>/SKILL.md` (default `~/.dsh/skills`). Hot-reloaded by a filesystem watcher — no plugin install, no restart.
 
 ```bash
-# clone the repo (or download the folder) straight into the skills root:
 git clone https://github.com/PAKIKNOWLEDGE/dsh-notify-skill.git "$HOME/.dsh/skills/notify"
 ```
 
-Or copy the folder manually to `~/.dsh/skills/notify/`. The skill should then appear in the GUI's skill menu / session skill catalog (new sessions pick it up immediately).
+Or copy the folder manually to `~/.dsh/skills/notify/`. The skill then appears in the GUI's skill menu / session skill catalog (new sessions pick it up immediately).
 
 ## Setup (one-time, ~5 minutes)
 
@@ -53,19 +60,16 @@ The agent will also walk you through this if you just ask it to use the skill.
    }
    ```
    `smtpHost` may be left empty — it is inferred (`@qq.com` → `smtp.qq.com`, `@163.com` → `smtp.163.com`, port 465 SSL).
-3. Test:
-   ```powershell
-   pwsh -File notify.ps1 -Message "test: reminder system ready" -Level done -Subject "test"
-   ```
+3. Test: ask your agent to send a test notification (it will implement the sender itself).
 
 ## Other agents (Claude Code, Codex, ...)
 
-Don't overthink compatibility — modern agents are smart. Just point them at this `SKILL.md` and the scripts and let them wire it up themselves; the instructions already cover configuration guidance, trigger moments, and failure handling.
+No compatibility work needed — modern agents are smart. Point them at `SKILL.md` and the config contract; they implement the sender themselves.
 
 ## Security
 
 - `config.json` (contains your SMTP authorization code) and `notify.log` are **gitignored** — never force-commit them. A leaked authorization code lets anyone send mail as your mailbox.
-- The agent is instructed to never print or commit the authorization code.
+- The skill instructs agents to never print or commit the authorization code.
 
 ## License
 
