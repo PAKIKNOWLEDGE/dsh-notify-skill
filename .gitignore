@@ -1,0 +1,7 @@
+# Never commit real credentials or logs
+config.json
+notify.log
+
+# Python
+__pycache__/
+*.pyc
