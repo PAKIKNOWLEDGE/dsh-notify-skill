@@ -1,0 +1,6 @@
+# DSH bundle profile patch.
+# Install: dsh plugin --profile web add dsh-notify-skill
+# (or github:PAKIKNOWLEDGE/dsh-notify-skill / link:/path/to/dsh-notify-skill)
+- insert:
+    - id: dsh-notify-skill
+      name: 'dsh-notify-skill'

@@ -6,9 +6,9 @@ English | [中文](README.zh.md)
 
 You start a long-running goal in [DSH](https://github.com/deepseek-ai) (or any AI coding agent), then walk away. When the agent finishes, gets blocked, or needs your decision, it sends an email to your phone mailbox — you see it and come back. One-way ping, no remote control.
 
-## Design: teach, don't build the wheel
+## Design: bundle a sender, teach the fallback
 
-This is a **pure instructions skill — it ships no implementation code.** No scripts, no OS-specific commands, no assumed runtime. The `SKILL.md` tells the agent:
+The skill ships **one zero-dependency implementation** — `sender.mjs` (~70 lines, only Node built-ins `tls`/`net`), so the agent sends mail deterministically in every normal DSH session (DSH runs on Node). The `SKILL.md` still carries the full contract:
 
 - **when** to notify (goal done / blocked / before asking you a decision / long-task milestone),
 - **what** to write (specific, in your language, short),
@@ -16,7 +16,7 @@ This is a **pure instructions skill — it ships no implementation code.** No sc
 - how to **guide the user** through getting an SMTP authorization code when the config is missing,
 - failure handling and security rules.
 
-The agent then **implements the sender itself** with whatever its environment provides — Python `smtplib`, curl, Node, `mail`, … A minimal SMTP send is ~15 lines. This keeps the skill cross-platform (Windows/Linux/macOS) and future-proof: the model adapts, the skill never mandates a wheel.
+If Node is genuinely unavailable (rare), the skill's instructions tell the agent to **implement the ~15-line SMTP call itself** with whatever the environment provides — Python `smtplib`, curl, `mail`, … — so the skill stays cross-platform (Windows/Linux/macOS) and future-proof.
 
 ## How it works
 
@@ -27,17 +27,31 @@ The agent then **implements the sender itself** with whatever its environment pr
 | About to ask the user a decision | `question` |
 | Long task milestone | `info` |
 
-> Knowledge note (Windows): .NET `SmtpClient` has a known hang on implicit-TLS port 465 — prefer Python `smtplib.SMTP_SSL` or curl.
+The agent sends via the bundled sender:
+
+```bash
+node sender.mjs "subject" "body"          # reads config.json next to it
+```
+
+> Knowledge note (Windows): .NET `SmtpClient` has a known hang on implicit-TLS port 465 — the bundled sender uses `node:tls` instead, which has no such issue.
 
 ## Install (DSH)
 
-DSH discovers skills from `<dshHome>/skills/<name>/SKILL.md` (default `~/.dsh/skills`). Hot-reloaded by a filesystem watcher — no plugin install, no restart.
+**Plugin install (recommended)** — the skill ships as a DSH plugin and registers on `ctx.skills`:
+
+```bash
+dsh plugin --profile web add dsh-notify-skill
+```
+
+Or from GitHub: `dsh plugin --profile web add github:PAKIKNOWLEDGE/dsh-notify-skill`. Restart `dsh web` once after installing, then the skill appears in the session skill catalog.
+
+**Manual install (no plugin)** — DSH also discovers skills from `<dshHome>/skills/<name>/SKILL.md` (default `~/.dsh/skills`), hot-reloaded by a filesystem watcher:
 
 ```bash
 git clone https://github.com/PAKIKNOWLEDGE/dsh-notify-skill.git "$HOME/.dsh/skills/notify"
 ```
 
-Or copy the folder manually to `~/.dsh/skills/notify/`. The skill then appears in the GUI's skill menu / session skill catalog (new sessions pick it up immediately).
+Or copy the folder manually to `~/.dsh/skills/notify/`. New sessions pick it up immediately.
 
 ## Setup (one-time, ~5 minutes)
 

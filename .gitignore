@@ -5,3 +5,6 @@ notify.log
 # Python
 __pycache__/
 *.pyc
+
+# npm pack 产物
+*.tgz

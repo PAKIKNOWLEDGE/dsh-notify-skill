@@ -6,9 +6,9 @@
 
 你在 [DSH](https://github.com/deepseek-ai)（或其他 AI 编码 agent）里派一个长任务 goal，然后离开电脑。当 agent 完成、卡住、或需要你决策时，它发一封邮件到你手机邮箱——你看到就回来。单向通知，不做远程指挥。
 
-## 设计理念：授人以渔，不替人造轮子
+## 设计理念：自带发送器，教会兜底实现
 
-这是**纯指令 skill——不打包任何实现代码**。没有脚本、没有操作系统相关命令、不假设任何运行时。`SKILL.md` 只告诉 agent：
+本 skill 打包**一个零依赖实现**——`sender.mjs`（约 70 行，只用 Node 内置 `tls`/`net`），让 agent 在每个正常 DSH 会话里都能确定地发信（DSH 本身就跑在 Node 上）。`SKILL.md` 仍然承载完整契约：
 
 - **何时**通知（goal 完成 / 阻塞 / 提问决策前 / 长任务节点），
 - **写什么**（具体、用你的语言、简短），
@@ -16,7 +16,7 @@
 - 配置缺失时如何**引导用户**获取 SMTP 授权码，
 - 故障处理与安全规则。
 
-然后**发送器由 agent 自己实现**——用它的环境里有什么就用什么：Python `smtplib`、curl、Node、`mail`……最小 SMTP 发送也就 15 行左右。这样 skill 天然跨平台（Windows/Linux/macOS），且不过时：模型自己适配，skill 从不强制某个实现。
+万一 Node 真的不可用（极少见），skill 指令会告诉 agent **自己实现那 ~15 行 SMTP 调用**——环境里有什么用什么：Python `smtplib`、curl、`mail`…… 这样 skill 依然跨平台（Windows/Linux/macOS）且不过时。
 
 ## 触发时机
 
@@ -27,17 +27,31 @@
 | 即将向你提问决策时 | `question` |
 | 长任务关键节点 | `info` |
 
-> 经验备注（Windows）：.NET `SmtpClient` 在 465 隐式 TLS 上有已知挂起问题——优先用 Python `smtplib.SMTP_SSL` 或 curl。
+agent 通过自带的发送器发信：
+
+```bash
+node sender.mjs "标题" "正文"          # 读取旁边的 config.json
+```
+
+> 经验备注（Windows）：.NET `SmtpClient` 在 465 隐式 TLS 上有已知挂起问题——自带发送器改用 `node:tls`，无此问题。
 
 ## 安装（DSH）
 
-DSH 从 `<dshHome>/skills/<name>/SKILL.md` 发现 skill（默认 `~/.dsh/skills`），文件监视器热加载——**无需装插件、无需重启**。
+**插件安装（推荐）** —— 本 skill 以 DSH 插件形式发布，自动注册到 `ctx.skills`：
+
+```bash
+dsh plugin --profile web add dsh-notify-skill
+```
+
+或用 GitHub 源：`dsh plugin --profile web add github:PAKIKNOWLEDGE/dsh-notify-skill`。装完重启一次 `dsh web`，会话 skill 目录里就会出现它。
+
+**手动安装（不装插件）** —— DSH 也会从 `<dshHome>/skills/<name>/SKILL.md` 发现 skill（默认 `~/.dsh/skills`），文件监视器热加载：
 
 ```bash
 git clone https://github.com/PAKIKNOWLEDGE/dsh-notify-skill.git "$HOME/.dsh/skills/notify"
 ```
 
-也可以手动把文件夹复制到 `~/.dsh/skills/notify/`。之后 GUI 的 skill 菜单/会话 skill 目录里就会出现它（新会话立即生效）。
+也可以手动把文件夹复制到 `~/.dsh/skills/notify/`。新会话立即生效。
 
 ## 配置（一次性，约 5 分钟）
 

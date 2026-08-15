@@ -1,0 +1,9 @@
+# Never publish local credentials or logs — even though package.json "files"
+# already whitelists what ships, keep the blacklist as a second line of defense.
+config.json
+notify.log
+
+# VCS / local cruft
+.git/
+.gitignore
+*.md.tmp

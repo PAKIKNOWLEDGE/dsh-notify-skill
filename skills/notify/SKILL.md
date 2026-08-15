@@ -8,7 +8,7 @@ whenToUse: Use whenever the user should be pinged on their phone — a goal fini
 
 Sends an email to the user's phone mailbox so they come back to the computer. One-way ping only — no remote control.
 
-**This skill is instructions only — it ships no implementation.** You implement the sender yourself with whatever your environment provides (Python, curl, Node, mail, …). Do not assume any bundled script or a specific OS. If you cannot find an existing sender, write one — it is a ~15-line SMTP call.
+**This skill ships a zero-dependency Node sender (`sender.mjs`, uses only `node:tls`/`node:net`).** Prefer it — DSH runs on Node, so it is available in every normal session. The implementation notes below remain as the fallback for exotic environments where Node cannot be used.
 
 ## When to fire (mandatory)
 
@@ -51,7 +51,17 @@ Before your first notify call:
 2. It must have non-empty `email.from`, `email.authCode`, `email.to`.
 3. If missing or incomplete: **do not guess or invent credentials.** Explain the two steps above, ask the user for the sender address, the authorization code, and the recipient, then write `config.json` accordingly. Only proceed once the config is complete.
 
-## Implementation notes
+## Sending the email
+
+**Preferred — bundled sender** (works whenever Node is available):
+
+```bash
+node <thisSkillDir>/sender.mjs "subject" "body"
+```
+
+or import it from your own code: `import { sendMail } from '<thisSkillDir>/sender.mjs'` (resolves on 250, throws on error). It reads `config.json` next to it and speaks SMTP over implicit TLS on port 465 (QQ/163) with `AUTH LOGIN`.
+
+**Fallback — implement it yourself** only if Node is genuinely unavailable:
 
 - SMTP over implicit TLS on port 465: connect → EHLO → AUTH LOGIN (from + 授权码) → MAIL FROM → RCPT TO → DATA → QUIT.
 - If .NET `SmtpClient` is your only option on Windows, note it has a known hang on implicit-TLS 465 — prefer Python `smtplib.SMTP_SSL`, curl, or OpenSSL instead.
@@ -60,4 +70,5 @@ Before your first notify call:
 ## Security
 
 - Never print, paste, or commit the authorization code. `config.json` and `notify.log` are gitignored — never force-include them in a commit. A leaked authorization code lets anyone send mail as the user's mailbox.
-- This skill works for other agents too (Claude Code, etc.): just point them at this file and the config contract; they implement the sender themselves.
+- The bundled sender never logs the authorization code.
+- This skill works for other agents too (Claude Code, etc.): just point them at this file and the config contract; they can use the bundled sender or implement their own.
